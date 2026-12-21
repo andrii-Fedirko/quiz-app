@@ -27,10 +27,13 @@ export function errorHandler(
   }
 
   if (error instanceof AppError) {
-    res.status(error.statusCode).json({
+    const response: { error: string; details?: unknown } = {
       error: error.message,
-      details: error.details,
-    });
+    };
+    if (process.env.NODE_ENV !== "production" && error.details !== undefined) {
+      response.details = error.details;
+    }
+    res.status(error.statusCode).json(response);
     return;
   }
 
