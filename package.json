@@ -1,0 +1,17 @@
+{
+  "name": "quiz-app-monorepo",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "concurrently \"npm run dev -w @quiz/api\" \"npm run dev -w @quiz/web\"",
+    "build": "npm run build -w @quiz/shared && npm run build -w @quiz/api && npm run build -w @quiz/web",
+    "typecheck": "npm run build -w @quiz/shared && npm run typecheck -w @quiz/api && npm run typecheck -w @quiz/web",
+    "typecheck:shared": "npm run typecheck -w @quiz/shared"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}
