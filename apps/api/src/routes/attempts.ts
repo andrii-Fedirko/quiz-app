@@ -18,10 +18,13 @@ const AttemptParamsSchema = z.object({ attemptId: z.string().uuid() });
 
 interface QuestionWithOptions {
   id: string;
+  prompt: string;
   question_type: "single" | "multiple" | "boolean";
   points: number;
   question_options: Array<{
     id: string;
+    option_text: string;
+    order_index: number;
     is_correct: boolean;
   }>;
 }
@@ -120,7 +123,7 @@ attemptsRouter.post(
     const { data: questions, error: questionsError } = await supabaseAdmin
       .from("questions")
       .select(
-        "id,question_type,points,question_options(id,is_correct)",
+        "id,prompt,question_type,points,order_index,question_options(id,option_text,order_index,is_correct)",
       )
       .eq("quiz_id", attempt.quiz_id)
       .order("order_index", { ascending: true });
@@ -149,7 +152,7 @@ attemptsRouter.post(
 
     let score = 0;
     let maxScore = 0;
-    const answerRows = submission.answers.map((answer) => {
+    const answerResults = submission.answers.map((answer) => {
       const question = questionMap.get(answer.question_id);
       if (!question) {
         throw new AppError("Unknown question in submission", 400);
@@ -193,13 +196,28 @@ attemptsRouter.post(
       maxScore += question.points;
 
       return {
-        attempt_id: attemptId,
         question_id: answer.question_id,
+        prompt: question.prompt,
+        question_type: question.question_type,
+        points: question.points,
         selected_option_ids: answer.selected_option_ids,
+        correct_option_ids: [...correct],
         is_correct: isCorrect,
         awarded_points: awardedPoints,
+        options: options.map((option) => ({
+          id: option.id,
+          option_text: option.option_text,
+          order_index: option.order_index,
+        })),
       };
     });
+    const answerRows = answerResults.map((answer) => ({
+      attempt_id: attemptId,
+      question_id: answer.question_id,
+      selected_option_ids: answer.selected_option_ids,
+      is_correct: answer.is_correct,
+      awarded_points: answer.awarded_points,
+    }));
 
     const submittedAt = new Date().toISOString();
     const { data: claimedAttempt, error: claimError } = await supabaseAdmin
@@ -246,10 +264,97 @@ attemptsRouter.post(
 
     res.json({
       attemptId,
+      quiz_id: attempt.quiz_id,
       status: "submitted",
       score,
       maxScore,
       submitted_at: submittedAt,
+      answers: answerResults,
+    });
+  }),
+);
+
+attemptsRouter.get(
+  "/attempts/:attemptId/result",
+  authenticate,
+  validateParams(AttemptParamsSchema),
+  asyncHandler(async (req, res) => {
+    const attemptId = req.params.attemptId;
+    const { data: attempt, error: attemptError } = await supabaseAdmin
+      .from("attempts")
+      .select("id,user_id,quiz_id,status,score,max_score,submitted_at")
+      .eq("id", attemptId)
+      .maybeSingle();
+
+    if (attemptError) throw attemptError;
+    if (!attempt) throw new AppError("Attempt not found", 404);
+    if (attempt.user_id !== req.user!.id) {
+      throw new AppError("Forbidden", 403);
+    }
+    if (attempt.status !== "submitted") {
+      throw new AppError("Attempt has not been submitted", 409);
+    }
+
+    const { data: answers, error: answersError } = await supabaseAdmin
+      .from("attempt_answers")
+      .select("question_id,selected_option_ids,is_correct,awarded_points")
+      .eq("attempt_id", attemptId);
+
+    if (answersError) throw answersError;
+
+    const answeredQuestionIds = (answers ?? []).map(
+      (answer) => answer.question_id,
+    );
+    const { data: questions, error: questionsError } = answeredQuestionIds.length
+      ? await supabaseAdmin
+          .from("questions")
+          .select(
+            "id,prompt,question_type,points,order_index,question_options(id,option_text,order_index,is_correct)",
+          )
+          .eq("quiz_id", attempt.quiz_id)
+          .in("id", answeredQuestionIds)
+          .order("order_index", { ascending: true })
+      : { data: [], error: null };
+
+    if (questionsError) throw questionsError;
+
+    const answerMap = new Map(
+      (answers ?? []).map((answer) => [answer.question_id, answer]),
+    );
+    const resultAnswers = (questions ?? []).map((question) => {
+        const answer = answerMap.get(question.id);
+        if (!answer) {
+          throw new AppError("Attempt answer record is missing", 500);
+        }
+
+        const options = question.question_options ?? [];
+        return {
+          question_id: question.id,
+          prompt: question.prompt,
+          question_type: question.question_type,
+          points: question.points,
+          awarded_points: answer.awarded_points,
+          selected_option_ids: answer.selected_option_ids ?? [],
+          correct_option_ids: options
+            .filter((option) => option.is_correct)
+            .map((option) => option.id),
+          is_correct: answer.is_correct,
+          options: options.map((option) => ({
+            id: option.id,
+            option_text: option.option_text,
+            order_index: option.order_index,
+          })),
+        };
+      });
+
+    res.json({
+      attemptId,
+      quiz_id: attempt.quiz_id,
+      status: "submitted",
+      score: attempt.score,
+      maxScore: attempt.max_score,
+      submitted_at: attempt.submitted_at,
+      answers: resultAnswers,
     });
   }),
 );

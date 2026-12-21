@@ -74,7 +74,7 @@ export const SubmitAttemptSchema = z
       .array(
         z.object({
           question_id: z.string().uuid(),
-          selected_option_ids: z.array(z.string().uuid()).min(1).max(10),
+          selected_option_ids: z.array(z.string().uuid()).max(10),
         }),
       )
       .min(1)
@@ -104,8 +104,103 @@ export const SubmitAttemptSchema = z
     }
   });
 
+export const QuizSummarySchema = z.object({
+  id: z.string().uuid(),
+  author_id: z.string().uuid(),
+  title: z.string(),
+  description: z.string().nullable(),
+  time_limit_sec: z.number().int(),
+  is_published: z.boolean(),
+  created_at: z.string(),
+  updated_at: z.string(),
+});
+
+export const PublicQuestionOptionSchema = z.object({
+  id: z.string().uuid(),
+  option_text: z.string(),
+  order_index: z.number().int(),
+});
+
+export const PublicQuestionSchema = z.object({
+  id: z.string().uuid(),
+  prompt: z.string(),
+  question_type: z.enum(["single", "multiple", "boolean"]),
+  points: z.number().int(),
+  order_index: z.number().int(),
+  question_options: z.array(PublicQuestionOptionSchema),
+});
+
+export const QuizDetailSchema = QuizSummarySchema.extend({
+  questions: z.array(PublicQuestionSchema),
+});
+
+export const AttemptQuestionSchema = z.object({
+  id: z.string().uuid(),
+  prompt: z.string(),
+  question_type: z.enum(["single", "multiple", "boolean"]),
+  points: z.number().int(),
+  order_index: z.number().int(),
+  options: z.array(PublicQuestionOptionSchema),
+});
+
+export const AttemptStartResponseSchema = z.object({
+  attemptId: z.string().uuid(),
+  started_at: z.string(),
+  time_limit_sec: z.number().int(),
+  questions: z.array(AttemptQuestionSchema),
+});
+
+export const AttemptAnswerResultSchema = z.object({
+  question_id: z.string().uuid(),
+  prompt: z.string(),
+  question_type: z.enum(["single", "multiple", "boolean"]),
+  points: z.number().int(),
+  awarded_points: z.number().int(),
+  selected_option_ids: z.array(z.string().uuid()),
+  correct_option_ids: z.array(z.string().uuid()),
+  is_correct: z.boolean(),
+  options: z.array(PublicQuestionOptionSchema),
+});
+
+export const AttemptResultSchema = z.object({
+  attemptId: z.string().uuid(),
+  quiz_id: z.string().uuid(),
+  status: z.literal("submitted"),
+  score: z.number().int(),
+  maxScore: z.number().int(),
+  submitted_at: z.string(),
+  answers: z.array(AttemptAnswerResultSchema),
+});
+
+export const LeaderboardEntrySchema = z.object({
+  display_name: z.string(),
+  score: z.number().int(),
+  max_score: z.number().int(),
+  submitted_at: z.string(),
+});
+
+export const UserAttemptSchema = z.object({
+  id: z.string().uuid(),
+  quiz_id: z.string().uuid(),
+  status: z.enum(["in_progress", "submitted", "expired"]),
+  started_at: z.string(),
+  submitted_at: z.string().nullable(),
+  score: z.number().int().nullable(),
+  max_score: z.number().int().nullable(),
+  quizzes: z
+    .object({ title: z.string() })
+    .nullable(),
+});
+
 export type CreateQuizInput = z.infer<typeof CreateQuizSchema>;
 export type UpdateQuizInput = z.infer<typeof UpdateQuizSchema>;
 export type AddQuestionInput = z.infer<typeof AddQuestionSchema>;
 export type StartAttemptInput = z.infer<typeof StartAttemptSchema>;
 export type SubmitAttemptInput = z.infer<typeof SubmitAttemptSchema>;
+export type QuizSummary = z.infer<typeof QuizSummarySchema>;
+export type QuizDetail = z.infer<typeof QuizDetailSchema>;
+export type AttemptQuestion = z.infer<typeof AttemptQuestionSchema>;
+export type AttemptStartResponse = z.infer<typeof AttemptStartResponseSchema>;
+export type AttemptResult = z.infer<typeof AttemptResultSchema>;
+export type LeaderboardEntry = z.infer<typeof LeaderboardEntrySchema>;
+export type UserAttempt = z.infer<typeof UserAttemptSchema>;
